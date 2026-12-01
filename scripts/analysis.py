@@ -248,7 +248,7 @@ def wilcoxon_ranksum(a: pd.Series, b: pd.Series) -> dict:
         "p75_b": p75_b,
         "overhead_p75_pct": float(overhead_p75_pct),
         "interpretation": (
-            f"Overhead {overhead_pct:+.1f}% — "
+            f"Overhead p75 {overhead_p75_pct:+.1f}% — "
             + ("signifikan" if p_value < 0.05 else "TIDAK signifikan")
             + f" (p={p_value:.4f})"
         ),
@@ -695,19 +695,21 @@ def plot_cpu_pct_ideal(df: pd.DataFrame, outpath: Path) -> str:
 
 
 def plot_overhead_c_vs_a(report: dict, outpath: Path) -> str:
-    """Bar chart overhead median C vs A pada jaringan ideal."""
+    """Bar chart of p75 latency overhead (Handshake, TTFB, TTLB) C vs A on the ideal network."""
     _require_matplotlib()
 
-    metrics = ["handshake_ms", "ttfb_ms", "ttlb_ms", "cpu_ms", "max_rss_kb"]
+    # Hanya overhead LATENSI; CPU & RAM punya boxplot + blok feasibility sendiri
+    # dan beda makna/satuan, jadi tidak dicampur di satu sumbu persen.
+    metrics = ["handshake_ms", "ttfb_ms", "ttlb_ms"]
     labels = [METRICS_CONFIG[m][1] for m in metrics]
 
     values = []
     for metric in metrics:
         block = report.get("metrics", {}).get("ideal", {}).get(metric, {})
         wc = block.get("wilcoxon_A_vs_C", {})
-        values.append(wc.get("overhead_pct", float("nan")))
+        values.append(wc.get("overhead_p75_pct", float("nan")))
 
-    fig, ax = plt.subplots(figsize=(10, 5))
+    fig, ax = plt.subplots(figsize=(7.5, 5))
     x = np.arange(len(labels))
     bar_colors = [SERIES_COLORS[i % len(SERIES_COLORS)] for i in range(len(values))]
     bar_hatches = ["", "//", "xx", "..", "++"]
@@ -739,9 +741,9 @@ def plot_overhead_c_vs_a(report: dict, outpath: Path) -> str:
 
 
 def plot_tier1a_overhead_vs_loss(report: dict, outpath: Path):
-    """[Tier 1.A] Plot overhead median C vs A pada Edge sebagai fungsi packet loss.
+    """[Tier 1.A] Plot of p75 overhead C vs A on Edge as a function of packet loss.
 
-    Mengembalikan path PNG, atau None bila titik loss < 2 (plot dilewati).
+    Returns the PNG path, or None when there are < 2 loss points (plot skipped).
     """
     _require_matplotlib()
     trend = report.get("tier1a_loss_trend", {})
@@ -774,8 +776,8 @@ def plot_tier1a_overhead_vs_loss(report: dict, outpath: Path):
         return None
 
     ax.axhline(THRESHOLD_LATENCY_OVERHEAD_PCT, linestyle="--", linewidth=1,
-               color="red", label=f"Ambang {THRESHOLD_LATENCY_OVERHEAD_PCT:.0f}%")
-    ax.set_xlabel("Packet loss Edge (%)")
+               color="red", label=f"Threshold {THRESHOLD_LATENCY_OVERHEAD_PCT:.0f}%")
+    ax.set_xlabel("Edge packet loss (%)")
     ax.set_ylabel("Overhead C vs A (%)")
     ax.grid(True, alpha=0.25)
     ax.legend()
@@ -876,7 +878,7 @@ def plot_two_regime_overhead(
     ax.axhline(0, linewidth=1, color="black")
     ax.set_xticks(x)
     ax.set_xticklabels(metric_labels)
-    ax.set_ylabel(f"Overhead vs A (%) - basis {basis}")
+    ax.set_ylabel(f"Overhead vs A (%) - {basis} basis")
     ax.grid(True, axis="y", alpha=0.25)
     ax.legend(fontsize=8, ncol=2)
     fig.tight_layout()
@@ -920,7 +922,7 @@ def plot_ecdf(df: pd.DataFrame, metric: str, network: str, outpath: Path) -> str
     ax.axhline(0.95, linestyle="--", linewidth=1, color="grey", alpha=0.7,
                label="p95")
     ax.set_xlabel(f"{title}")
-    ax.set_ylabel("Proporsi kumulatif run (ECDF)")
+    ax.set_ylabel("Cumulative proportion of runs (ECDF)")
     ax.set_ylim(0, 1.02)
     ax.grid(True, alpha=0.25)
     ax.legend()
@@ -975,7 +977,7 @@ def plot_flight1_vs_initcwnd(report: dict, outpath: Path) -> str | None:
         )
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.set_ylabel("Ukuran flight-1 server (byte)")
+    ax.set_ylabel("Server flight-1 size (bytes)")
     src = b1.get("cert_bytes_source", CERT_BYTES_SOURCE)
     # if src != "diukur":
     #     ax.text(0.02, 0.97, "BYTE = ESTIMASI LITERATUR",
